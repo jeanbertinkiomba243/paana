@@ -1,0 +1,144 @@
+// PAANA : plateforme multi-boutiques.
+// Règle d'architecture : chaque boutique connecte SON propre compte Meta
+// (token, compte pub, pixel). Rien n'est partagé entre marchands.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime  @default(now())
+  sessions     Session[]
+  stores       Store[]
+}
+
+model Session {
+  id        String   @id // sha256 du token stocké dans le cookie
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Store {
+  id        String   @id @default(cuid())
+  ownerId   String
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name      String
+  slug      String   @unique
+  currency  String   @default("XAF")
+  createdAt DateTime @default(now())
+
+  products       Product[]
+  orders         Order[]
+  metaConnection MetaConnection?
+  metaEvents     MetaEventLog[]
+
+  @@index([ownerId])
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  storeId     String
+  store       Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  title       String
+  slug        String
+  description String   @default("")
+  priceMinor  Int // montant en unité mineure de la devise (XAF : 0 décimale, EUR : centimes)
+  imageUrl    String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  orderItems OrderItem[]
+
+  @@unique([storeId, slug])
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  SHIPPED
+  CANCELLED
+}
+
+model Order {
+  id         String      @id @default(cuid())
+  storeId    String
+  store      Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  number     Int
+  status     OrderStatus @default(PENDING)
+  email      String
+  phone      String      @default("")
+  firstName  String
+  lastName   String
+  city       String      @default("")
+  address    String      @default("")
+  totalMinor Int
+  currency   String
+  // event_id partagé entre le pixel navigateur et la Conversions API (déduplication du Purchase)
+  metaPurchaseEventId String @unique
+  createdAt  DateTime    @default(now())
+  items      OrderItem[]
+
+  @@unique([storeId, number])
+}
+
+model OrderItem {
+  id             String   @id @default(cuid())
+  orderId        String
+  order          Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId      String?
+  product        Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  title          String
+  unitPriceMinor Int
+  quantity       Int
+}
+
+// Connexion Meta d'UNE boutique (Facebook Login for Business).
+model MetaConnection {
+  id      String @id @default(cuid())
+  storeId String @unique
+  store   Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  fbUserId       String
+  fbUserName     String
+  accessTokenEnc String // chiffré AES-256-GCM (voir src/lib/crypto.ts)
+  tokenExpiresAt DateTime? // null = token sans expiration (token utilisateur système)
+  grantedScopes  String    @default("")
+
+  adAccountId   String?
+  adAccountName String?
+  pixelId       String?
+  pixelName     String?
+  testEventCode String? // code de l'outil « Tester les événements » du Gestionnaire d'événements
+  capiEnabled   Boolean @default(true)
+
+  lastError   String?
+  connectedAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model MetaEventLog {
+  id        String   @id @default(cuid())
+  storeId   String
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  eventName String
+  eventId   String
+  pixelId   String
+  ok        Boolean
+  detail    String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([storeId, createdAt])
+}

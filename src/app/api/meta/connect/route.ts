@@ -1,0 +1,37 @@
+import { randomBytes } from "node:crypto";
+import { NextResponse, type NextRequest } from "next/server";
+import { currentUser } from "@/lib/auth";
+import { signPayload } from "@/lib/crypto";
+import { db } from "@/lib/db";
+import { env, metaAppConfig } from "@/lib/env";
+import { buildAuthorizeUrl } from "@/lib/meta/oauth";
+
+// Étape 1 : le marchand clique « Connecter Facebook » pour UNE boutique.
+export async function GET(req: NextRequest) {
+  const storeId = req.nextUrl.searchParams.get("storeId") ?? "";
+  const user = await currentUser();
+  if (!user) return NextResponse.redirect(new URL("/login", req.url));
+
+  const store = await db.store.findFirst({ where: { id: storeId, ownerId: user.id } });
+  if (!store) return NextResponse.redirect(new URL("/dashboard", req.url));
+
+  const back = new URL(`/dashboard/stores/${store.id}/meta`, req.url);
+  const cfg = metaAppConfig();
+  if (!cfg) {
+    back.searchParams.set("error", "app_not_configured");
+    return NextResponse.redirect(back);
+  }
+
+  const nonce = randomBytes(16).toString("base64url");
+  const state = signPayload({ storeId: store.id, userId: user.id, nonce }, env.sessionSecret, 10 * 60_000);
+  const res = NextResponse.redirect(buildAuthorizeUrl(cfg, state));
+  // Lie le flux OAuth à ce navigateur (protection CSRF).
+  res.cookies.set("paana_meta_nonce", nonce, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/api/meta",
+    maxAge: 600,
+  });
+  return res;
+}
