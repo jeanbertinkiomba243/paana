@@ -40,6 +40,10 @@ model Store {
   currency  String   @default("XAF")
   createdAt DateTime @default(now())
 
+  // Design de la vitrine : thème de départ (voir src/lib/theme.ts) + personnalisations du marchand.
+  themeId       String @default("classique")
+  themeSettings Json   @default("{}")
+
   products       Product[]
   orders         Order[]
   metaConnection MetaConnection?
