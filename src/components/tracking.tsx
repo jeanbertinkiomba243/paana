@@ -2,11 +2,13 @@
 
 import { usePathname, useSearchParams } from "next/navigation";
 import { createContext, Suspense, useCallback, useContext, useEffect, useRef } from "react";
+import { GA4_EVENT_NAMES, ga4ParamsFrom, type StoreGoogleTags } from "@/lib/google/events";
 import { newEventId, type BrowserEvent, type MetaCustomData } from "@/lib/meta/events";
 
 declare global {
   interface Window {
     fbq?: (...args: unknown[]) => void;
+    gtag?: (...args: unknown[]) => void;
   }
 }
 
@@ -16,20 +18,40 @@ const TrackingContext = createContext<TrackFn>(() => {});
 export const useTrack = () => useContext(TrackingContext);
 
 /**
- * Pixel Meta de LA boutique affichée + relais Conversions API.
- * Chaque appel à track() génère un event_id envoyé au pixel (eventID) et au serveur.
+ * Suivi de LA boutique affichée : pixel Meta + relais Conversions API, et balise Google
+ * (GA4 + conversion Google Ads) du marchand. Les événements ne partent que vers les
+ * identifiants de cette boutique (send_to explicite).
  */
 export function StoreTracking({
   storeSlug,
   pixelId,
+  google,
   children,
 }: {
   storeSlug: string;
   pixelId: string | null;
+  google: StoreGoogleTags;
   children: React.ReactNode;
 }) {
+  const { measurementId, adsSendTo, ga4ServerPurchase } = google;
   const track = useCallback<TrackFn>(
     (name, data, eventId) => {
+      if (window.gtag) {
+        const params = ga4ParamsFrom(data);
+        // Le purchase GA4 part du serveur (Measurement Protocol) quand c'est possible : pas de doublon.
+        if (measurementId && !(name === "Purchase" && ga4ServerPurchase)) {
+          window.gtag("event", GA4_EVENT_NAMES[name], { ...params, send_to: measurementId });
+        }
+        if (name === "Purchase" && adsSendTo) {
+          // transaction_id = id de commande : Google Ads déduplique et y rattache la conversion améliorée.
+          window.gtag("event", "conversion", {
+            send_to: adsSendTo,
+            value: params.value,
+            currency: params.currency,
+            transaction_id: params.transaction_id,
+          });
+        }
+      }
       if (!pixelId) return;
       const id = eventId ?? newEventId(name.toLowerCase());
       window.fbq?.("trackSingle", pixelId, name, data ?? {}, { eventID: id });
@@ -48,12 +70,12 @@ export function StoreTracking({
         }),
       }).catch(() => {});
     },
-    [pixelId, storeSlug],
+    [pixelId, storeSlug, measurementId, adsSendTo, ga4ServerPurchase],
   );
 
   return (
     <TrackingContext.Provider value={track}>
-      {pixelId && (
+      {(pixelId || measurementId) && (
         <Suspense fallback={null}>
           <PageViews track={track} />
         </Suspense>
@@ -71,7 +93,7 @@ function PageViews({ track }: { track: TrackFn }) {
     const key = `${pathname}?${search.toString()}`;
     if (last.current === key) return;
     last.current = key;
-    // Le snippet (rendu dans le HTML) met les appels en file tant que fbevents.js charge.
+    // Les snippets (rendus dans le HTML) mettent les appels en file tant que fbevents.js / gtag.js chargent.
     track("PageView");
   }, [pathname, search, track]);
   return null;

@@ -19,10 +19,11 @@ export default async function StoreLayout({
             Voir la boutique : /s/{store.slug}
           </a>
         </div>
-        <nav className="flex gap-2 text-sm">
+        <nav className="flex flex-wrap gap-2 text-sm">
           <Link className="btn-secondary" href={base}>Produits</Link>
           <Link className="btn-secondary" href={`${base}/orders`}>Commandes</Link>
           <Link className="btn-secondary" href={`${base}/meta`}>Meta (Facebook / Instagram)</Link>
+          <Link className="btn-secondary" href={`${base}/google`}>Google (Ads / Analytics)</Link>
         </nav>
       </div>
       {children}

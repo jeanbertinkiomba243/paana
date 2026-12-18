@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { GoogleTagSnippet } from "@/components/google-tag-snippet";
 import { MetaPixelSnippet } from "@/components/meta-pixel-snippet";
 import { StoreTracking } from "@/components/tracking";
 import { getStorefront } from "@/lib/storefront";
@@ -19,7 +20,8 @@ export default async function StorefrontLayout({
   return (
     <>
       {store.pixelId && <MetaPixelSnippet pixelId={store.pixelId} />}
-      <StoreTracking storeSlug={store.slug} pixelId={store.pixelId}>
+      <GoogleTagSnippet measurementId={store.google.measurementId} adsTagId={store.adsTagId} />
+      <StoreTracking storeSlug={store.slug} pixelId={store.pixelId} google={store.google}>
         <header className="border-b border-zinc-200 bg-white">
           <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
             <Link href={`/s/${store.slug}`} className="text-xl font-bold">

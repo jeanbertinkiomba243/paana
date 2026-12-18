@@ -1,6 +1,6 @@
 // PAANA : plateforme multi-boutiques.
 // Règle d'architecture : chaque boutique connecte SON propre compte Meta
-// (token, compte pub, pixel). Rien n'est partagé entre marchands.
+// (token, compte pub, pixel) et SON propre compte Google (Ads, GA4). Rien n'est partagé entre marchands.
 
 generator client {
   provider = "prisma-client"
@@ -42,8 +42,10 @@ model Store {
 
   products       Product[]
   orders         Order[]
-  metaConnection MetaConnection?
-  metaEvents     MetaEventLog[]
+  metaConnection   MetaConnection?
+  metaEvents       MetaEventLog[]
+  googleConnection GoogleConnection?
+  googleEvents     GoogleEventLog[]
 
   @@index([ownerId])
 }
@@ -88,6 +90,12 @@ model Order {
   currency   String
   // event_id partagé entre le pixel navigateur et la Conversions API (déduplication du Purchase)
   metaPurchaseEventId String @unique
+  // Google : identifiants du visiteur lus à la commande (cookies _ga / _gcl_aw), pour GA4 et Google Ads.
+  googleClientId  String?
+  googleGclid     String?
+  // Conversion améliorée Google Ads (données client hachées, envoyées par /api/cron/google-ads)
+  googleAdsUpload GoogleUploadStatus @default(NONE)
+  googleAdsTries  Int                @default(0)
   createdAt  DateTime    @default(now())
   items      OrderItem[]
 
@@ -103,6 +111,13 @@ model OrderItem {
   title          String
   unitPriceMinor Int
   quantity       Int
+}
+
+enum GoogleUploadStatus {
+  NONE // rien à envoyer (pas de compte Google Ads configuré au moment de la commande)
+  PENDING
+  SENT
+  FAILED
 }
 
 // Connexion Meta d'UNE boutique (Facebook Login for Business).
@@ -136,6 +151,53 @@ model MetaEventLog {
   eventName String
   eventId   String
   pixelId   String
+  ok        Boolean
+  detail    String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([storeId, createdAt])
+}
+
+// Connexion Google d'UNE boutique (OAuth Google du marchand : Google Ads + Google Analytics 4).
+model GoogleConnection {
+  id      String @id @default(cuid())
+  storeId String @unique
+  store   Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  googleUserId    String // "sub" OpenID
+  googleEmail     String
+  refreshTokenEnc String // chiffré AES-256-GCM (voir src/lib/crypto.ts)
+  grantedScopes   String @default("")
+
+  // Google Analytics 4 : propriété + flux Web (tag G-XXXX)
+  ga4PropertyId    String? // "properties/123"
+  ga4PropertyName  String?
+  ga4StreamId      String? // "properties/123/dataStreams/456"
+  ga4MeasurementId String? // "G-XXXXXXX"
+  ga4ApiSecretEnc  String? // secret Measurement Protocol créé pour PAANA, chiffré
+  ga4ServerEnabled Boolean @default(true)
+
+  // Google Ads : compte client + action de conversion « Achat »
+  adsCustomerId       String? // "1234567890" (sans tirets)
+  adsCustomerName     String?
+  adsLoginCustomerId  String? // compte administrateur (MCC) par lequel on y accède, sinon = adsCustomerId
+  adsConversionAction String? // "customers/123/conversionActions/456"
+  adsConversionName   String?
+  adsSendTo           String? // "AW-123456789/AbCdEf" (tag navigateur)
+  adsEnhancedEnabled  Boolean @default(true)
+
+  lastError   String?
+  connectedAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model GoogleEventLog {
+  id        String   @id @default(cuid())
+  storeId   String
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  channel   String // "ga4" | "ads"
+  eventName String
+  ref       String // event / commande concernée
   ok        Boolean
   detail    String   @default("")
   createdAt DateTime @default(now())

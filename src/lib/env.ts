@@ -37,3 +37,24 @@ export function metaAppConfig() {
   };
 }
 export type MetaAppConfig = NonNullable<ReturnType<typeof metaAppConfig>>;
+
+/**
+ * Config du client OAuth Google de PAANA, ou null tant que GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET
+ * ne sont pas remplis. Google Ads ne s'active qu'avec GOOGLE_ADS_ENABLED=true, une fois l'accès
+ * « Explorer » (ou plus) accordé au projet Google Cloud ; sinon seul GA4 marche.
+ */
+export function googleAppConfig() {
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  if (!clientId || !clientSecret) return null;
+  return {
+    clientId,
+    clientSecret,
+    redirectUri: `${env.appUrl}/api/google/callback`,
+    adsEnabled: process.env.GOOGLE_ADS_ENABLED === "true" || Boolean(process.env.GOOGLE_ADS_DEVELOPER_TOKEN),
+    // Ancien modèle (centre API) : facultatif, Google rattache désormais l'accès au projet Cloud.
+    adsDeveloperToken: process.env.GOOGLE_ADS_DEVELOPER_TOKEN || undefined,
+    adsApiVersion: process.env.GOOGLE_ADS_API_VERSION || "v26",
+  };
+}
+export type GoogleAppConfig = NonNullable<ReturnType<typeof googleAppConfig>>;

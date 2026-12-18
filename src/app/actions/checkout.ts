@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
+import { clientIdFromGaCookie, gclidFromCookie, sessionCookieName, sessionIdFromCookie } from "@/lib/google/cookies";
+import { sendGa4ServerEvent, shouldQueueAdsEnhancement } from "@/lib/google/service";
 import { fbcFromClickId } from "@/lib/meta/capi";
 import { purchaseEventId } from "@/lib/meta/events";
 import { sendStoreEvent } from "@/lib/meta/service";
@@ -83,16 +85,32 @@ export async function placeOrder(storeSlug: string, _: CheckoutState, form: Form
     }
   }
   const eventId = purchaseEventId(order.id);
-  await db.order.update({ where: { id: order.id }, data: { metaPurchaseEventId: eventId } });
 
   // Purchase côté serveur (Conversions API) avec le même event_id que le pixel de la page de remerciement.
   const h = await headers();
   const jar = await cookies();
   const pageUrl = data.pageUrl.startsWith("http") ? data.pageUrl : `${env.appUrl}/s/${store.slug}/checkout`;
   let fbclid: string | null = null;
+  let gclidParam: string | null = null;
   try {
-    fbclid = new URL(pageUrl).searchParams.get("fbclid");
+    const u = new URL(pageUrl);
+    fbclid = u.searchParams.get("fbclid");
+    gclidParam = u.searchParams.get("gclid");
   } catch {}
+
+  // Google : identifiants du visiteur (cookies posés par gtag.js sur la boutique).
+  const googleClientId = clientIdFromGaCookie(jar.get("_ga")?.value);
+  const googleGclid = gclidFromCookie(jar.get("_gcl_aw")?.value) ?? gclidParam ?? undefined;
+  await db.order.update({
+    where: { id: order.id },
+    data: {
+      metaPurchaseEventId: eventId,
+      googleClientId,
+      googleGclid,
+      // La conversion améliorée Google Ads part plus tard (après la conversion du tag), via /api/cron/google-ads.
+      googleAdsUpload: (await shouldQueueAdsEnhancement(store.id)) ? "PENDING" : "NONE",
+    },
+  });
   await sendStoreEvent(store.id, {
     eventName: "Purchase",
     eventId,
@@ -121,6 +139,28 @@ export async function placeOrder(storeSlug: string, _: CheckoutState, form: Form
         item_price: toMajor(l.product.priceMinor, store.currency),
       })),
       num_items: lines.reduce((s, l) => s + l.quantity, 0),
+    },
+  });
+
+  // Purchase GA4 côté serveur (Measurement Protocol) vers le flux GA4 DE LA BOUTIQUE.
+  const g = await db.googleConnection.findUnique({ where: { storeId: store.id }, select: { ga4MeasurementId: true } });
+  await sendGa4ServerEvent(store.id, {
+    name: "purchase",
+    ref: order.id,
+    clientId: googleClientId,
+    sessionId: g?.ga4MeasurementId ? sessionIdFromCookie(jar.get(sessionCookieName(g.ga4MeasurementId))?.value) : undefined,
+    email: data.email,
+    phone: data.phone,
+    params: {
+      currency: store.currency,
+      value: toMajor(totalMinor, store.currency),
+      transaction_id: order.id,
+      items: lines.map((l) => ({
+        item_id: l.product.id,
+        item_name: l.product.title,
+        price: toMajor(l.product.priceMinor, store.currency),
+        quantity: l.quantity,
+      })),
     },
   });
 
