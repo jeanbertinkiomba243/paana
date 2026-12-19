@@ -3,11 +3,12 @@
 @theme {
   --color-brand: #0f766e;
   --color-brand-dark: #115e59;
+  --color-on-brand: #ffffff;
 }
 
 @layer components {
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-dark disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-on-brand hover:bg-brand-dark disabled:opacity-50;
   }
   .btn-secondary {
     @apply inline-flex items-center justify-center gap-2 rounded-lg border border-zinc-300 bg-white px-4 py-2 text-sm font-medium text-zinc-800 hover:bg-zinc-50;
@@ -23,5 +24,74 @@
   }
   .card {
     @apply rounded-xl border border-zinc-200 bg-white p-6 shadow-sm;
+  }
+}
+
+/*
+ * Vitrine thémée (voir src/lib/theme.ts et src/components/store-theme.tsx).
+ * Les variables --st-* sont posées par <ThemedStore> ; on y adapte les classes
+ * partagées avec le tableau de bord (cartes, champs, textes gris) pour que le
+ * panier et la commande suivent aussi le thème, y compris en mode sombre.
+ */
+@layer components {
+  .storefront {
+    background: var(--st-bg);
+    color: var(--st-text);
+    font-family: var(--st-font);
+  }
+  .storefront .card,
+  .storefront .input,
+  .storefront .btn-secondary {
+    background: var(--st-surface);
+    border-color: var(--st-border);
+    color: var(--st-text);
+  }
+  .storefront .btn-secondary:hover {
+    background: var(--st-placeholder);
+  }
+  .storefront .label,
+  .storefront .text-zinc-500,
+  .storefront .text-zinc-600 {
+    color: var(--st-muted);
+  }
+  .storefront .bg-zinc-100 {
+    background: var(--st-placeholder);
+  }
+  .storefront .divide-zinc-100 > :not(:last-child) {
+    border-color: var(--st-border);
+  }
+
+  /* Cartes produits : trois styles au choix */
+  .storefront .product-card {
+    @apply rounded-xl;
+    color: var(--st-text);
+  }
+  .storefront .product-body {
+    @apply space-y-1 p-4;
+  }
+  .storefront[data-card-style="bordure"] .product-card {
+    background: var(--st-surface);
+    border: 1px solid var(--st-border);
+  }
+  .storefront[data-card-style="bordure"] .product-card:hover {
+    border-color: var(--color-brand);
+  }
+  .storefront[data-card-style="ombre"] .product-card {
+    background: var(--st-surface);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.08), 0 8px 24px -12px rgb(0 0 0 / 0.25);
+    transition: box-shadow 0.2s, transform 0.2s;
+  }
+  .storefront[data-card-style="ombre"] .product-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 2px 6px rgb(0 0 0 / 0.1), 0 16px 32px -12px rgb(0 0 0 / 0.35);
+  }
+  .storefront[data-card-style="minimal"] .product-card {
+    border-radius: 0;
+  }
+  .storefront[data-card-style="minimal"] .product-media {
+    border-radius: var(--radius-xl);
+  }
+  .storefront[data-card-style="minimal"] .product-body {
+    @apply px-0 pt-3;
   }
 }

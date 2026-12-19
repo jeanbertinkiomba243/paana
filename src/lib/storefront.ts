@@ -3,6 +3,7 @@ import { cache } from "react";
 import { notFound } from "next/navigation";
 import { db } from "./db";
 import { adsTagId, type StoreGoogleTags } from "./google/events";
+import { resolveTheme } from "./theme";
 
 /** Boutique publique + pixel Meta et balises Google choisis par SON marchand (jamais ceux d'un autre). */
 export const getStorefront = cache(async (slug: string) => {
@@ -22,5 +23,11 @@ export const getStorefront = cache(async (slug: string) => {
     adsSendTo: g?.adsSendTo ?? null,
     ga4ServerPurchase: Boolean(g?.ga4MeasurementId && g.ga4ApiSecretEnc && g.ga4ServerEnabled),
   };
-  return { ...rest, pixelId: metaConnection?.pixelId ?? null, google, adsTagId: adsTagId(google.adsSendTo) };
+  return {
+    ...rest,
+    pixelId: metaConnection?.pixelId ?? null,
+    google,
+    adsTagId: adsTagId(google.adsSendTo),
+    theme: resolveTheme(store.themeId, store.themeSettings),
+  };
 });

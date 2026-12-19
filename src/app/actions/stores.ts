@@ -6,6 +6,7 @@ import { z } from "zod";
 import { requireOwnedStore, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { CURRENCIES, slugify, toMinor } from "@/lib/money";
+import { isThemeId, themeSettingsSchema } from "@/lib/theme";
 
 const RESERVED = new Set(["api", "admin", "dashboard", "login", "signup", "paana"]);
 
@@ -52,4 +53,28 @@ export async function deleteProduct(storeId: string, productId: string) {
   await requireOwnedStore(storeId);
   await db.product.deleteMany({ where: { id: productId, storeId } });
   revalidatePath(`/dashboard/stores/${storeId}`);
+}
+
+export type DesignState = { ok?: boolean; error?: string } | undefined;
+
+/** Enregistre le thème et les personnalisations de la vitrine (validés côté serveur). */
+export async function saveDesign(storeId: string, _prev: DesignState, form: FormData): Promise<DesignState> {
+  const { store } = await requireOwnedStore(storeId);
+  const themeId = String(form.get("themeId") ?? "");
+  if (!isThemeId(themeId)) return { error: "Thème inconnu." };
+  let raw: unknown;
+  try {
+    raw = JSON.parse(String(form.get("settings") ?? ""));
+  } catch {
+    return { error: "Réglages illisibles, rechargez la page." };
+  }
+  const parsed = themeSettingsSchema.safeParse(raw);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return { error: `${issue.path.join(" › ")} : ${issue.message}` };
+  }
+  await db.store.update({ where: { id: store.id }, data: { themeId, themeSettings: parsed.data } });
+  revalidatePath(`/s/${store.slug}`, "layout");
+  revalidatePath(`/dashboard/stores/${store.id}/design`);
+  return { ok: true };
 }
