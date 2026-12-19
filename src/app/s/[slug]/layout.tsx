@@ -1,3 +1,4 @@
+import { GoogleTagSnippet } from "@/components/google-tag-snippet";
 import { ThemedStore } from "@/components/store-theme";
 import { MetaPixelSnippet } from "@/components/meta-pixel-snippet";
 import { StoreTracking } from "@/components/tracking";
@@ -19,7 +20,8 @@ export default async function StorefrontLayout({
   return (
     <>
       {store.pixelId && <MetaPixelSnippet pixelId={store.pixelId} />}
-      <StoreTracking storeSlug={store.slug} pixelId={store.pixelId}>
+      <GoogleTagSnippet measurementId={store.google.measurementId} adsTagId={store.adsTagId} />
+      <StoreTracking storeSlug={store.slug} pixelId={store.pixelId} google={store.google}>
         <ThemedStore store={store} theme={store.theme} className="min-h-screen">
           {children}
         </ThemedStore>

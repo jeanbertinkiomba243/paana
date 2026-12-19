@@ -13,7 +13,8 @@ export default async function ThankYouPage({ params }: { params: Promise<{ slug:
 
   return (
     <div className="card max-w-xl space-y-3">
-      {/* Même event_id que l'événement Purchase déjà envoyé par le serveur : Meta n'en compte qu'un. */}
+      {/* Même event_id que l'événement Purchase déjà envoyé par le serveur : Meta n'en compte qu'un.
+          order_id sert aussi de transaction_id pour GA4 et Google Ads. */}
       <TrackOnMount
         name="Purchase"
         eventId={order.metaPurchaseEventId}
@@ -22,6 +23,11 @@ export default async function ThankYouPage({ params }: { params: Promise<{ slug:
           value: toMajor(order.totalMinor, order.currency),
           content_type: "product",
           content_ids: order.items.flatMap((i) => (i.productId ? [i.productId] : [])),
+          contents: order.items.flatMap((i) =>
+            i.productId
+              ? [{ id: i.productId, quantity: i.quantity, item_price: toMajor(i.unitPriceMinor, order.currency) }]
+              : [],
+          ),
           num_items: order.items.reduce((s, i) => s + i.quantity, 0),
           order_id: order.id,
         }}
