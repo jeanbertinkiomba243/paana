@@ -22,6 +22,7 @@ export default async function StoreLayout({
         <nav className="flex gap-2 text-sm">
           <Link className="btn-secondary" href={base}>Produits</Link>
           <Link className="btn-secondary" href={`${base}/orders`}>Commandes</Link>
+          <Link className="btn-secondary" href={`${base}/design`}>Design</Link>
           <Link className="btn-secondary" href={`${base}/meta`}>Meta (Facebook / Instagram)</Link>
         </nav>
       </div>
